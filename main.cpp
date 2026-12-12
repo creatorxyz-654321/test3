@@ -1077,9 +1077,9 @@ static void UpdateAudio(float dt) {
     } else Aud.StopCh(CH_RAIN);
     // wave roar while any wave is close to the player
     CVector pl = FindPlayerCoors();
-    bool near = false;
-    for (int i = 0; i < E.nWaves; i++) if (E.w[i].active) { float u, v; ToLocal(pl.x, pl.y, u, v); float d = u - E.w[i].front; if (d < 1100.0f && d > -700.0f) near = true; }
-    if (near) { if (!Aud.Playing(CH_RUMBLE, SND_RUMBLE)) Aud.Play(CH_RUMBLE, SND_RUMBLE, true); } else Aud.StopCh(CH_RUMBLE);
+    bool waveNear = false;
+    for (int i = 0; i < E.nWaves; i++) if (E.w[i].active) { float u, v; ToLocal(pl.x, pl.y, u, v); float d = u - E.w[i].front; if (d < 1100.0f && d > -700.0f) waveNear = true; }
+    if (waveNear) { if (!Aud.Playing(CH_RUMBLE, SND_RUMBLE)) Aud.Play(CH_RUMBLE, SND_RUMBLE, true); } else Aud.StopCh(CH_RUMBLE);
 }
 
 // ----------------------------------------------------------------------------
