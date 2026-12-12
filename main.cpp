@@ -75,6 +75,14 @@ static float approachf(float cur, float tgt, float rate, float dt) {
 }
 
 // ----------------------------------------------------------------------------
+// Tiny log file (Tsunami.log in the game folder) to find where a crash happens
+// ----------------------------------------------------------------------------
+static void Log(const char* msg) {
+    FILE* f = nullptr;
+    if (fopen_s(&f, "Tsunami.log", "a") == 0 && f) { fprintf(f, "%s\n", msg); fclose(f); }
+}
+
+// ----------------------------------------------------------------------------
 // Configuration (Tsunami.ini)
 // ----------------------------------------------------------------------------
 struct Config {
@@ -1331,6 +1339,13 @@ static void HandleKeys() {
 static void OnGameProcess() {
     if (!G.ModEnabled) return;
     if (!FindPlayerPed()) return;
+    static bool s_inited = false;
+    if (!s_inited) {   // done here, NOT while the DLL is loading (loader lock can freeze the game)
+        s_inited = true;
+        Log("first game frame: initialising audio");
+        Aud.Init();
+        Log("audio ready");
+    }
     HandleKeys();
     if (CTimer::m_UserPause || CTimer::m_CodePause) return;
     float dt = clampf(CTimer::ms_fTimeStep * 0.02f, 0.0f, 0.1f);
@@ -1365,10 +1380,11 @@ static void ClearPointers() {
 
 struct TsunamiPlugin {
     TsunamiPlugin() {
+        Log("Tsunami.asi loaded");
         srand((unsigned)GetTickCount());
         LoadConfig();
+        Log("config loaded");
         if (!G.ModEnabled) return;
-        Aud.Init();
         Events::gameProcessEvent += OnGameProcess;
         Events::renderEffectsEvent += RenderWaterEffects;
         Events::restartGameEvent += [] { FullReset(); ClearPointers(); };
@@ -1386,6 +1402,6 @@ struct TsunamiPlugin {
             g_medics.erase(std::remove(g_medics.begin(), g_medics.end(), p), g_medics.end());
         };
         Events::objectDtorEvent += [](CObject* o) { g_tr.erase(o); };
+        Log("events registered");
     }
-    ~TsunamiPlugin() { Aud.Shutdown(); }
 } g_tsunamiPlugin;
