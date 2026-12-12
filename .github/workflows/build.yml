@@ -1,0 +1,94 @@
+# Place this file at:  .github/workflows/build.yml   in your repository.
+# Repository layout expected:
+#   main.cpp
+#   Tsunami.ini
+#   README.md
+#   .github/workflows/build.yml
+#
+# How it works (mirrors DK22Pac/plugin-sdk's own CI):
+#   1. check out your repo and the Plugin-SDK
+#   2. generate the SDK solution with the SDK's bundled premake5.exe
+#   3. build the SDK static library for GTA SA (output\lib\plugin.lib)
+#   4. generate a new SA ASI project with premake's "newplugin" action
+#   5. drop your main.cpp in as that project's source and build Release|GTA-SA
+#   6. rename the result to Tsunami.asi and upload it as an artifact
+#
+# NOTE: this workflow was written from the SDK's premake scripts and CI files but was never run by its author.
+# The runner label below is the one the Plugin-SDK repository itself uses.
+name: Build Tsunami.asi
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v6
+        with:
+          path: plugin-src
+
+      - name: Checkout Plugin-SDK
+        uses: actions/checkout@v6
+        with:
+          repository: DK22Pac/plugin-sdk
+          path: plugin-sdk
+          submodules: recursive
+
+      - name: Setup msbuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Generate SDK solution
+        shell: cmd
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          "%PLUGIN_SDK_DIR%\tools\premake\premake5.exe" vs2026 --file="%PLUGIN_SDK_DIR%\tools\premake\premake5.lua"
+
+      - name: Build SDK library (GTA SA, Release)
+        shell: cmd
+        working-directory: plugin-sdk
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          msbuild plugin.slnx /property:Configuration=Release /property:Platform="Mixed Platforms" /target:plugin_sa /m /verbosity:minimal
+          if not exist "%PLUGIN_SDK_DIR%\output\lib\plugin.lib" (
+            echo ERROR: plugin.lib was not produced
+            dir "%PLUGIN_SDK_DIR%\output\lib"
+            exit /b 1
+          )
+
+      - name: Generate Tsunami ASI project
+        shell: cmd
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          mkdir "%GITHUB_WORKSPACE%\build\Tsunami"
+          "%PLUGIN_SDK_DIR%\tools\premake\premake5.exe" --file="%PLUGIN_SDK_DIR%\tools\premake\premake5.lua" newplugin --dir="%GITHUB_WORKSPACE%\build\Tsunami" --name=Tsunami --gtasa
+          copy /Y "%GITHUB_WORKSPACE%\plugin-src\main.cpp" "%GITHUB_WORKSPACE%\build\Tsunami\source\Main.cpp"
+
+      - name: Build Tsunami (Release, GTA-SA, x86)
+        shell: cmd
+        working-directory: build/Tsunami
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          msbuild Tsunami.slnx /property:Configuration=Release /property:Platform=GTA-SA /m /verbosity:minimal
+
+      - name: Collect Tsunami.asi
+        shell: pwsh
+        run: |
+          $asi = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\build\Tsunami" -Recurse -Filter *.asi | Select-Object -First 1
+          if (-not $asi) { throw "No .asi was produced" }
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\dist" | Out-Null
+          Copy-Item $asi.FullName "$env:GITHUB_WORKSPACE\dist\Tsunami.asi"
+          Copy-Item "$env:GITHUB_WORKSPACE\plugin-src\Tsunami.ini" "$env:GITHUB_WORKSPACE\dist\Tsunami.ini"
+          Copy-Item "$env:GITHUB_WORKSPACE\plugin-src\README.md" "$env:GITHUB_WORKSPACE\dist\README.md"
+          Get-ChildItem "$env:GITHUB_WORKSPACE\dist"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tsunami
+          path: dist/
+          if-no-files-found: error
