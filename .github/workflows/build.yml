@@ -82,8 +82,11 @@ jobs:
           if (-not $asi) { throw "No .asi was produced" }
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\dist" | Out-Null
           Copy-Item $asi.FullName "$env:GITHUB_WORKSPACE\dist\Tsunami.asi"
-          Copy-Item "$env:GITHUB_WORKSPACE\plugin-src\Tsunami.ini" "$env:GITHUB_WORKSPACE\dist\Tsunami.ini"
-          Copy-Item "$env:GITHUB_WORKSPACE\plugin-src\README.md" "$env:GITHUB_WORKSPACE\dist\README.md"
+          foreach ($f in @("Tsunami.ini", "README.md")) {
+            $src = Join-Path "$env:GITHUB_WORKSPACE\plugin-src" $f
+            if (Test-Path $src) { Copy-Item $src "$env:GITHUB_WORKSPACE\dist\$f" }
+            else { Write-Warning "$f not found in the repository root, skipping it" }
+          }
           Get-ChildItem "$env:GITHUB_WORKSPACE\dist"
 
       - name: Upload artifact
